@@ -13,95 +13,106 @@ env:
   XCODE_PROJECT: Cleanish Clock.xcodeproj
   XCODE_SCHEME: Cleanish Clock
   DEVELOPMENT_TEAM: T86Z8SF4GG
-  APP_BUNDLE_ID: com.joshmcarthur.cleanishclock
-  WIDGET_BUNDLE_ID: com.joshmcarthur.cleanishclock.clock-widget
-  APP_PROVISIONING_PROFILE_NAME: Cleanish Clock Ad Hoc
-  WIDGET_PROVISIONING_PROFILE_NAME: Cleanish Clock Widget Ad Hoc
 
 jobs:
   release:
-    name: Build and publish IPA
+    name: Build and publish IPAs
     runs-on: macos-15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Import signing certificate and provisioning profiles
+      - name: Import signing certificates and provisioning profiles
         env:
-          BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
+          DEVELOPMENT_CERTIFICATE_BASE64: ${{ secrets.DEVELOPMENT_CERTIFICATE_BASE64 }}
+          DISTRIBUTION_CERTIFICATE_BASE64: ${{ secrets.DISTRIBUTION_CERTIFICATE_BASE64 }}
           P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
-          PROVISIONING_PROFILE_APP_BASE64: ${{ secrets.PROVISIONING_PROFILE_APP_BASE64 }}
-          PROVISIONING_PROFILE_WIDGET_BASE64: ${{ secrets.PROVISIONING_PROFILE_WIDGET_BASE64 }}
+          PROVISIONING_PROFILE_APP_DEVELOPMENT_BASE64: ${{ secrets.PROVISIONING_PROFILE_APP_DEVELOPMENT_BASE64 }}
+          PROVISIONING_PROFILE_WIDGET_DEVELOPMENT_BASE64: ${{ secrets.PROVISIONING_PROFILE_WIDGET_DEVELOPMENT_BASE64 }}
+          PROVISIONING_PROFILE_APP_ADHOC_BASE64: ${{ secrets.PROVISIONING_PROFILE_APP_ADHOC_BASE64 }}
+          PROVISIONING_PROFILE_WIDGET_ADHOC_BASE64: ${{ secrets.PROVISIONING_PROFILE_WIDGET_ADHOC_BASE64 }}
         run: |
           set -euo pipefail
 
-          CERTIFICATE_PATH="$RUNNER_TEMP/build_certificate.p12"
-          APP_PROFILE_PATH="$RUNNER_TEMP/app.mobileprovision"
-          WIDGET_PROFILE_PATH="$RUNNER_TEMP/widget.mobileprovision"
+          DEVELOPMENT_CERTIFICATE_PATH="$RUNNER_TEMP/development_certificate.p12"
+          DISTRIBUTION_CERTIFICATE_PATH="$RUNNER_TEMP/distribution_certificate.p12"
           KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
 
-          echo "$BUILD_CERTIFICATE_BASE64" | base64 --decode > "$CERTIFICATE_PATH"
-          echo "$PROVISIONING_PROFILE_APP_BASE64" | base64 --decode > "$APP_PROFILE_PATH"
-          echo "$PROVISIONING_PROFILE_WIDGET_BASE64" | base64 --decode > "$WIDGET_PROFILE_PATH"
+          echo "$DEVELOPMENT_CERTIFICATE_BASE64" | base64 --decode > "$DEVELOPMENT_CERTIFICATE_PATH"
+          echo "$DISTRIBUTION_CERTIFICATE_BASE64" | base64 --decode > "$DISTRIBUTION_CERTIFICATE_PATH"
 
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security import "$CERTIFICATE_PATH" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security import "$DEVELOPMENT_CERTIFICATE_PATH" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security import "$DISTRIBUTION_CERTIFICATE_PATH" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security list-keychain -d user -s "$KEYCHAIN_PATH"
 
           mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
-          cp "$APP_PROFILE_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/"
-          cp "$WIDGET_PROFILE_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/"
+          for secret_name in \
+            PROVISIONING_PROFILE_APP_DEVELOPMENT_BASE64 \
+            PROVISIONING_PROFILE_WIDGET_DEVELOPMENT_BASE64 \
+            PROVISIONING_PROFILE_APP_ADHOC_BASE64 \
+            PROVISIONING_PROFILE_WIDGET_ADHOC_BASE64
+          do
+            profile_path="$RUNNER_TEMP/${secret_name}.mobileprovision"
+            echo "${!secret_name}" | base64 --decode > "$profile_path"
+            cp "$profile_path" "$HOME/Library/MobileDevice/Provisioning Profiles/"
+          done
 
       - name: Archive app
         run: |
           set -euo pipefail
 
-          ARCHIVE_PATH="$RUNNER_TEMP/CleanishClock.xcarchive"
-
           xcodebuild archive \
             -project "$XCODE_PROJECT" \
             -scheme "$XCODE_SCHEME" \
             -configuration Release \
-            -archivePath "$ARCHIVE_PATH" \
-            CODE_SIGN_STYLE=Manual \
-            DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" \
-            CODE_SIGN_IDENTITY="Apple Distribution" \
-            PROVISIONING_PROFILE_SPECIFIER="$APP_PROVISIONING_PROFILE_NAME" \
-            "PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*][$WIDGET_BUNDLE_ID]=$WIDGET_PROVISIONING_PROFILE_NAME"
+            -archivePath "$RUNNER_TEMP/CleanishClock.xcarchive" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
 
-      - name: Export IPA
+      - name: Export development IPA
         run: |
           set -euo pipefail
 
-          EXPORT_PATH="$RUNNER_TEMP/export"
+          EXPORT_PATH="$RUNNER_TEMP/export-development"
           mkdir -p "$EXPORT_PATH"
 
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/CleanishClock.xcarchive" \
             -exportPath "$EXPORT_PATH" \
-            -exportOptionsPlist ExportOptions.plist
+            -exportOptionsPlist ExportOptions-development.plist
 
-          IPA_PATH="$EXPORT_PATH/Cleanish Clock.ipa"
-          if [ ! -f "$IPA_PATH" ]; then
-            echo "Expected IPA was not created at $IPA_PATH"
-            ls -la "$EXPORT_PATH"
-            exit 1
-          fi
+          cp "$EXPORT_PATH/Cleanish Clock.ipa" "$RUNNER_TEMP/CleanishClock-development.ipa"
 
-          cp "$IPA_PATH" "$RUNNER_TEMP/CleanishClock.ipa"
+      - name: Export ad hoc IPA
+        run: |
+          set -euo pipefail
+
+          EXPORT_PATH="$RUNNER_TEMP/export-adhoc"
+          mkdir -p "$EXPORT_PATH"
+
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/CleanishClock.xcarchive" \
+            -exportPath "$EXPORT_PATH" \
+            -exportOptionsPlist ExportOptions-adhoc.plist
+
+          cp "$EXPORT_PATH/Cleanish Clock.ipa" "$RUNNER_TEMP/CleanishClock-adhoc.ipa"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ runner.temp }}/CleanishClock.ipa
+          files: |
+            ${{ runner.temp }}/CleanishClock-development.ipa
+            ${{ runner.temp }}/CleanishClock-adhoc.ipa
           generate_release_notes: true
 
       - name: Clean up signing material
         if: always()
         run: |
           security delete-keychain "$RUNNER_TEMP/app-signing.keychain-db" || true
-          rm -f "$RUNNER_TEMP/build_certificate.p12" "$RUNNER_TEMP/app.mobileprovision" "$RUNNER_TEMP/widget.mobileprovision"
+          rm -f "$RUNNER_TEMP"/*.p12 "$RUNNER_TEMP"/*.mobileprovision
