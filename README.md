@@ -1,6 +1,6 @@
 # cleanish-clock
 
-[![Codemagic build status](https://api.codemagic.io/apps/5fe6626515bfd1dbbe13d380/ios-app/status_badge.svg)](https://codemagic.io/apps/5fe6626515bfd1dbbe13d380/ios-app/latest_build)
+[![iOS CI](https://github.com/joshmcarthur/cleanish-clock/actions/workflows/ios-ci.yml/badge.svg)](https://github.com/joshmcarthur/cleanish-clock/actions/workflows/ios-ci.yml)
 
 A clean, no-nonsense clock widget for iOS inspired by the Android launcher clock widget
 
@@ -36,14 +36,17 @@ Unfortunately, clocks are well within this "unique" definition, even though the 
 
 #### How do I get this?
 
-You'll need the latest XCode installed. You don't need a paid developer account to build applications for your own device, but you do need to be signed into an Apple account inside XCode.
+The simplest approach is to build and run from Xcode on your own device. Xcode handles signing automatically — no provisioning profiles, GitHub secrets, or UDID lists required.
 
 1. Clone the repo: `git clone git://github.com/joshmcarthur/cleanish-clock.git`
 2. Open the project: `open 'Cleanish Clock.xcodeproj'`
-3. Plug in your iPhone or iPad, and Xcode will set up this device for development (if not already done)
-4. Choose your device from the dropdown and hit the 'Play' icon to build and run. You can also choose a simulator if you don't have a device, or want to try it out on a simulator first.
+3. Sign in to your Apple account in Xcode (Settings → Accounts)
+4. Plug in your iPhone or iPad — Xcode registers it for development automatically
+5. Select your device from the scheme dropdown and press Run (▶)
 
-I'm hoping to offer prebuild binaries using my own free account provisioning profile sometime soon. This will require manually permitting my provisioning profile on your device. If you aren't comfortable with this, you are best off building your own binary.
+You can also choose a simulator if you just want to try it out without a physical device.
+
+The app stays installed until your development certificate expires (typically about one year with a paid Apple Developer account). When that happens, just plug in your phone and run from Xcode again.
 
 #### How do I make the background transparent?
 
@@ -56,3 +59,7 @@ Enable dark mode on your device (Settings -> Appearance)
 #### How do I change the font, colours or time/date format?
 
 You can't - at the moment. I've made some opinionated choices about how this displays. I may add an option to change the background and foreground colours based on the Material Design palette, and possibly to switch between 12 and 24 hour time formats.
+
+### CI
+
+Pushes and pull requests to `main` run an unsigned compile check via [GitHub Actions](.github/workflows/ios-ci.yml). This verifies the project still builds; it does not produce an installable IPA.
